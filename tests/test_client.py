@@ -408,5 +408,60 @@ class ShipmentAndRetryTests(unittest.TestCase):
         self.assertEqual(raised.exception.timeout, 30.0)
 
 
+class ReviewTests(unittest.TestCase):
+    def test_a_login_service_that_is_down_is_not_an_auth_error(self):
+        api = FakeAPI(always(200, ONE_ORDER))
+        api.token = lambda call: (503, "<html>Service Unavailable</html>")
+
+        with self.assertRaises(ShipinkError) as raised:
+            api.client.orders.get("a")
+
+        self.assertNotIsInstance(raised.exception, ShipinkAuthError)
+        self.assertEqual(raised.exception.status, 503)
+
+    def test_a_failing_refresh_is_not_mistaken_for_an_expired_one(self):
+        api = FakeAPI(always(200, ONE_ORDER))
+        api.client.orders.get("a")
+
+        api.token = lambda call: (502, "")
+        api.now += 2 * 3600
+        with self.assertRaises(ShipinkError) as raised:
+            api.client.orders.get("b")
+        self.assertEqual(raised.exception.status, 502)
+        self.assertEqual(len(api.token_calls), 2)  # login, failed refresh; no second login
+
+        # The refresh token is still good once the service is back.
+        api.token = None
+        api.client.orders.get("c")
+        self.assertEqual(api.token_calls[2]["body"], '{"refresh_token":"refresh-1"}')
+
+    def test_a_rejected_refresh_token_is_not_offered_again(self):
+        api = FakeAPI(always(200, ONE_ORDER))
+        api.client.orders.get("a")
+
+        api.token = lambda call: (401, '{"error":"invalid_grant"}')
+        api.now += 2 * 3600
+        for order_id in ("b", "c"):
+            with self.assertRaises(ShipinkAuthError):
+                api.client.orders.get(order_id)
+
+        self.assertEqual(len(api.token_calls), 4)  # login; refresh + login; login only
+        self.assertIn("password", api.token_calls[3]["body"])
+
+    def test_helpers_accept_a_null_carrier_service(self):
+        rate = {"id": "r1", "carrier_service": None}
+
+        self.assertFalse(has_price(rate))
+        self.assertFalse(requires_card(rate))
+
+    def test_a_2xx_answer_that_is_not_json_is_an_error(self):
+        api = FakeAPI(always(200, "<html>Welcome to the proxy</html>"))
+
+        with self.assertRaises(ShipinkError) as raised:
+            api.client.carriers.list()
+
+        self.assertEqual(raised.exception.status, 200)
+        self.assertIn("not JSON", str(raised.exception))
+
 if __name__ == "__main__":
     unittest.main()

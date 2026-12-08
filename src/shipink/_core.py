@@ -125,6 +125,11 @@ def decode(status: int, content: bytes) -> Tuple[Any, Optional[int]]:
     parsed = _parse(content)
     wrapped = _is_envelope(parsed)
     if 200 <= status < 300 and not (wrapped and parsed.get("success") is False):
+        if parsed is None and content.strip() not in (b"", b"null"):
+            # A proxy's HTML page with a 200, for example.
+            raise ShipinkError(
+                status, None, "Shipink answered with something that is not JSON.", None, _snippet(content)
+            )
         if wrapped:
             meta = parsed.get("meta")
             total = meta.get("total") if isinstance(meta, dict) else None
@@ -154,10 +159,15 @@ def read_token(status: int, content: bytes) -> Dict[str, Any]:
 
     # /token speaks OAuth: {"error": "invalid_grant", "error_description": "..."}.
     meta = _dict(body.get("meta"))
-    raise ShipinkAuthError(
+    # Only these say the credentials were turned down. A 5xx or 429 says nothing about them.
+    error = ShipinkAuthError if status in (400, 401, 403) else ShipinkError
+    raise error(
         status,
         body.get("error") or meta.get("code"),
-        body.get("error_description") or meta.get("message") or f"Shipink login failed with HTTP {status}.",
+        body.get("error_description")
+        or meta.get("message")
+        or body.get("message")
+        or f"Shipink login failed with HTTP {status}.",
         body=_snippet(content),
     )
 

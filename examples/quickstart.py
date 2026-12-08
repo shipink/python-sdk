@@ -61,7 +61,7 @@ if requires_card(rate):  # Shipink agreement: paid from your balance / card
     request["card_id"] = default_card["id"]
 
 shipment = shipink.shipments.create(request, label_language="tr")
-labels = shipment.get("document", {}).get("labels") or []
+labels = (shipment.get("document") or {}).get("labels") or []
 print("label:", labels[0].get("pdf") if labels else None)
 
 # 5. Tracking

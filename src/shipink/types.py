@@ -655,12 +655,12 @@ class Card(TypedDict, total=False):
 
 def has_price(rate: Rate) -> bool:
     """False when the price is 0, which means "no price for this route", not free."""
-    return (rate.get("carrier_service", {}).get("price") or 0) > 0
+    return ((rate.get("carrier_service") or {}).get("price") or 0) > 0
 
 
 def requires_card(rate: Rate) -> bool:
     """True for a Shipink agreement, which needs a ``card_id`` on the shipment."""
-    return rate.get("carrier_service", {}).get("provider") == "shipink"
+    return (rate.get("carrier_service") or {}).get("provider") == "shipink"
 
 
 def is_label_ready(label: ShipmentLabel) -> bool:

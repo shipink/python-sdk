@@ -73,7 +73,8 @@ class _AsyncTransport:
                 try:
                     token = await self._request_token({"refresh_token": state.refresh})
                 except ShipinkAuthError:
-                    pass  # the refresh token expired too: full login
+                    # The refresh token expired too: full login, and do not offer it again.
+                    self._state = _core.TokenState()
             if token is None:
                 token = await self._request_token(
                     {"username": self.config.username, "password": self.config.password}
