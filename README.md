@@ -182,3 +182,7 @@ python -m mypy
 ```
 
 The tests run against httpx's mock transport. They make no calls to Shipink.
+
+## License
+
+[MIT](LICENSE)
